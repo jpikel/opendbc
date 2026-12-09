@@ -64,6 +64,19 @@ class CarControllerParams:
     self.BRAKE_LOOKUP_BP = [self.ACCEL_MIN, max_regen_acceleration]
     self.BRAKE_LOOKUP_V = [self.MAX_BRAKE, 0.]
 
+    if CP.carFingerprint == CAR.CADILLAC_XT6:
+      # Personal trial: coast band and gas map offset. Alpha-long drives showed the XT6 already slows at
+      # about -0.3 m/s^2 on flat road with zero gas (drag + engine braking), so braking at any accel < 0
+      # dabbed the friction brake for small decel requests (gas<->brake 7-9x per minute, worst downhill).
+      # Zero gas now sits at -0.3 m/s^2 and the friction brake only starts below -0.35 m/s^2.
+      # Gas and brake values stay inside the existing safety limits.
+      coast_accel = -0.3
+      brake_start_accel = -0.35
+      self.GAS_LOOKUP_BP = [brake_start_accel, coast_accel, self.ACCEL_MAX]
+      self.GAS_LOOKUP_V = [self.MAX_ACC_REGEN, 0., self.MAX_GAS]
+      self.BRAKE_LOOKUP_BP = [self.ACCEL_MIN, brake_start_accel]
+      self.BRAKE_LOOKUP_V = [self.MAX_BRAKE, 0.]
+
 
 class GMSafetyFlags(IntFlag):
   HW_CAM = 1
