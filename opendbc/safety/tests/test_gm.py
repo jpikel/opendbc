@@ -235,6 +235,7 @@ class TestGmSdgmCameraLongitudinalSafety(TestGmCameraLongitudinalSafety):
   FWD_BLACKLISTED_ADDRS = {2: [0x180, 0x2CB, 0x370], 0: [0x184]}
   RELAY_MALFUNCTION_ADDRS = {0: (0x180, 0x2CB, 0x370), 2: (0x184,)}
   BRAKE_BUS = 2
+  MAX_BRAKE = 600
 
   @property
   def SAFETY_PARAM(self):

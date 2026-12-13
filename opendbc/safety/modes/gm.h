@@ -191,6 +191,14 @@ static safety_config gm_init(uint16_t param) {
     {0x315, 2, 5, .check_relay = false},
     {0x184, 2, 8, .check_relay = true},
   };
+  // SDGM w/ SASCM (personal XT6 trial): friction brake 400 only reached about -3.2 m/s^2 at highway
+  // speed for a -4 m/s^2 request, so allow up to 600 for the top of the brake map
+  static const LongitudinalLimits GM_SDGM_LONG_LIMITS = {
+    .max_gas = 1346 * GM_GAS_TO_CAN,
+    .min_gas = -540 * GM_GAS_TO_CAN,
+    .inactive_gas = -500 * GM_GAS_TO_CAN,
+    .max_brake = 600,
+  };
 #endif
 
   static const RxCheck gm_rx_checks[] = {
@@ -229,6 +237,7 @@ static safety_config gm_init(uint16_t param) {
     if (gm_cam_long) {
       if (GET_FLAG(param, GM_PARAM_HW_SDGM)) {
         ret = BUILD_SAFETY_CFG(gm_rx_checks, GM_SDGM_LONG_TX_MSGS);
+        safety_setup.gm_long_limits = &GM_SDGM_LONG_LIMITS;
       } else {
         ret = BUILD_SAFETY_CFG(gm_rx_checks, GM_CAM_LONG_TX_MSGS);
       }

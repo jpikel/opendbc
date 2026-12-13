@@ -74,8 +74,12 @@ class CarControllerParams:
       brake_start_accel = -0.35
       self.GAS_LOOKUP_BP = [brake_start_accel, coast_accel, self.ACCEL_MAX]
       self.GAS_LOOKUP_V = [self.MAX_ACC_REGEN, 0., self.MAX_GAS]
-      self.BRAKE_LOOKUP_BP = [self.ACCEL_MIN, brake_start_accel]
-      self.BRAKE_LOOKUP_V = [self.MAX_BRAKE, 0.]
+      # Brake 400 for a -4 m/s^2 request only reached about -3.2 m/s^2 at highway speed (route 70 hard stop),
+      # while -2 to -3 requests tracked. Keep the map unchanged down to -3 m/s^2 and use up to 600 for -3..-4.
+      # Must not exceed GM_SDGM_LONG_LIMITS.max_brake in safety/modes/gm.h
+      self.MAX_BRAKE = 600
+      self.BRAKE_LOOKUP_BP = [self.ACCEL_MIN, -3.0, brake_start_accel]
+      self.BRAKE_LOOKUP_V = [self.MAX_BRAKE, 290., 0.]
 
 
 class GMSafetyFlags(IntFlag):
