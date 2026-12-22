@@ -42,13 +42,16 @@ class RadarInterface(RadarInterfaceBase):
   def _update(self, rcp, updated_messages):
     ret = structs.RadarData()
     header = rcp.vl[RADAR_HEADER_MSG]
-    fault = header['FLRRSnsrBlckd'] or header['FLRRSnstvFltPrsntInt'] or \
+    fault = header['FLRRSnstvFltPrsntInt'] or \
       header['FLRRYawRtPlsblityFlt'] or header['FLRRHWFltPrsntInt'] or \
       header['FLRRAntTngFltPrsnt'] or header['FLRRAlgnFltPrsnt']
     if not rcp.can_valid:
       ret.errors.canError = True
     if fault:
       ret.errors.radarFault = True
+    # covered by snow, slush or heavy spray: clears by itself or once cleaned, no restart needed
+    if header['FLRRSnsrBlckd']:
+      ret.errors.radarUnavailableTemporary = True
 
     currentTargets = set()
     num_targets = header['FLRRNumValidTargets']

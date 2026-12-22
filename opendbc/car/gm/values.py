@@ -58,6 +58,9 @@ class CarControllerParams:
       # lower threshold removes some braking deadzone
       max_regen_acceleration = -1. if CP.carFingerprint in EV_CAR else -0.1
 
+    # a released friction brake only applies below this accel, None to follow BRAKE_LOOKUP directly
+    self.BRAKE_APPLY_ACCEL: float | None = None
+
     self.GAS_LOOKUP_BP = [max_regen_acceleration, 0., self.ACCEL_MAX]
     self.GAS_LOOKUP_V = [self.MAX_ACC_REGEN, 0., self.MAX_GAS]
 
@@ -80,6 +83,9 @@ class CarControllerParams:
       self.MAX_BRAKE = 600
       self.BRAKE_LOOKUP_BP = [self.ACCEL_MIN, -3.0, brake_start_accel]
       self.BRAKE_LOOKUP_V = [self.MAX_BRAKE, 290., 0.]
+      # Almost half of the friction brake applications (drive 7e) peaked below 10 units, from requests hovering at
+      # brake_start_accel. Once released, the brake waits for a slightly stronger request; engine braking covers the gap.
+      self.BRAKE_APPLY_ACCEL = -0.45
 
 
 class GMSafetyFlags(IntFlag):

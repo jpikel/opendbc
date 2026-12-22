@@ -14,6 +14,8 @@ static void update_sample(struct sample_t *sample, int sample_new);
 static int ROUND(float val);
 static void enter_controls(void);
 static void exit_controls(void);
+static void enter_lateral(void);
+static void exit_lateral(void);
 static void pcm_cruise_check(bool cruise_engaged);
 static void speed_mismatch_check(const float speed_2);
 

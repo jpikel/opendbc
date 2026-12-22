@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from opendbc.car.gm.values import GMSafetyFlags
 from opendbc.car.structs import CarParams
+from opendbc.safety import ALTERNATIVE_EXPERIENCE
 import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import CANPackerSafety
 from opendbc.safety.tests.libsafety import libsafety_py
@@ -243,6 +244,143 @@ class TestGmSdgmCameraLongitudinalSafety(TestGmCameraLongitudinalSafety):
 
 
 class TestGmCameraLongitudinalEVSafety(TestGmCameraLongitudinalSafety, TestGmEVSafetyBase):
+  pass
+
+
+class GmAlwaysOnLateralBase:
+  """Personal: steering-only, allowed by holding the distance button with the cruise main switch on"""
+
+  def setUp(self):
+    super().setUp()
+    self.now = 1000000
+    self.safety.set_timer(self.now)
+    self._init_mode(ALTERNATIVE_EXPERIENCE.ALWAYS_ON_LATERAL)
+
+  def _init_mode(self, alternative_experience, param=None):
+    self.safety.set_alternative_experience(alternative_experience)
+    self.safety.set_safety_hooks(CarParams.SafetyModel.gm, self.SAFETY_PARAM if param is None else param)
+    for _ in range(2):  # the relay malfunction check starts after 1s in the mode
+      self.safety.safety_tick()
+
+  def _main_msg(self, main, brake=False):
+    return self.packer.make_can_msg_safety("ECMEngineStatus", 0, {"CruiseMainOn": main, "BrakePressed": brake})
+
+  def _user_brake_msg(self, brake):
+    return self._main_msg(True, brake)
+
+  def _hold(self, seconds, main=True):
+    self._rx(self._main_msg(main))
+    for ms in range(0, int(seconds * 1000) + 1, 50):
+      self.safety.set_timer(self.now + ms * 1000)
+      self._rx(self.packer.make_can_msg_safety("ASCMSteeringButton", 0, {"DistanceButton": 1, "ACCButtons": Buttons.UNPRESS}))
+    self.now += int(seconds * 1e6) + 50000
+    self.safety.set_timer(self.now)
+    self._rx(self.packer.make_can_msg_safety("ASCMSteeringButton", 0, {"DistanceButton": 0, "ACCButtons": Buttons.UNPRESS}))
+
+  def _steer_tx(self):
+    self._set_prev_torque(0)
+    return self._tx(self._torque_cmd_msg(self.MAX_RATE_UP))
+
+  def _gas_or_brake_tx(self):
+    msgs = [self.packer.make_can_msg_safety("ASCMGasRegenCmd", 0, {"GasRegenCmd": 100, "GasRegenCmdActive": 1}),
+            self.packer.make_can_msg_safety("ASCMGasRegenCmd", 0, {"GasRegenCmd": -500, "GasRegenCmdActive": 1})]
+    msgs += [self.packer_chassis.make_can_msg_safety("EBCMFrictionBrakeCmd", bus, {"FrictionBrakeCmd": -50}) for bus in (0, 2)]
+    return any([self._tx(m) for m in msgs])
+
+  def test_hold_allows_steering_only(self):
+    self.assertFalse(self._steer_tx())
+    self._hold(0.35)
+    self.assertTrue(self.safety.get_lateral_allowed())
+    self.assertFalse(self.safety.get_controls_allowed())
+    self.assertTrue(self._steer_tx())
+    self.assertFalse(self._gas_or_brake_tx())
+
+  def test_tap_does_not_allow(self):
+    for _ in range(5):
+      self._hold(0.2)
+      self.assertFalse(self.safety.get_lateral_allowed())
+    self.assertFalse(self._steer_tx())
+
+  def test_needs_main(self):
+    self._hold(1.0, main=False)
+    self.assertFalse(self.safety.get_lateral_allowed())
+    self._hold(1.0)
+    self.assertTrue(self.safety.get_lateral_allowed())
+    self._rx(self._main_msg(False))
+    self.assertFalse(self.safety.get_lateral_allowed())
+    self.assertFalse(self._steer_tx())
+    # main coming back doesn't bring steering back
+    self._rx(self._main_msg(True))
+    self.assertFalse(self._steer_tx())
+
+  def test_brake_keeps_steering_only(self):
+    self._hold(0.5)
+    self.safety.set_controls_allowed(True)
+    self._rx(self._speed_msg(20))
+    for brake in (True, True, False, True):
+      self._rx(self._user_brake_msg(brake))
+      self.assertFalse(self.safety.get_controls_allowed())
+      self.assertTrue(self._steer_tx())
+      self.assertFalse(self._gas_or_brake_tx())
+
+  def test_brake_without_hold_disengages(self):
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._steer_tx())
+    self._rx(self._user_brake_msg(True))
+    self.assertFalse(self._steer_tx())
+
+  def test_torque_limits_still_apply(self):
+    self._hold(0.5)
+    self._set_prev_torque(0)
+    self.assertFalse(self._tx(self._torque_cmd_msg(self.MAX_RATE_UP + 1)))
+    max_torque = self.MAX_TORQUE_LOOKUP[1][0]
+    self._set_prev_torque(max_torque)
+    self.assertTrue(self._tx(self._torque_cmd_msg(max_torque)))
+    self._set_prev_torque(max_torque)
+    self.assertFalse(self._tx(self._torque_cmd_msg(max_torque + 1)))
+
+  def test_heartbeat_revokes(self):
+    self._hold(0.5)
+    self.safety.safety_heartbeat(True)
+    for _ in range(10):
+      self.safety.safety_heartbeat_check()
+    self.assertTrue(self._steer_tx())
+    self.safety.safety_heartbeat(False)
+    for i in range(3):
+      self.assertTrue(self.safety.get_lateral_allowed(), i)
+      self.safety.safety_heartbeat_check()
+    self.assertFalse(self._steer_tx())
+
+  def test_stale_rx_revokes(self):
+    self._hold(0.5)
+    self.safety.set_timer(self.now + 1500000)
+    self.safety.safety_tick()
+    self.assertFalse(self.safety.get_lateral_allowed())
+
+  def test_relay_malfunction_blocks(self):
+    self._hold(0.5)
+    self.safety.set_relay_malfunction(True)
+    self.assertFalse(self._steer_tx())
+
+  def test_mode_change_resets(self):
+    self._hold(0.5)
+    self._init_mode(ALTERNATIVE_EXPERIENCE.ALWAYS_ON_LATERAL)
+    self.assertFalse(self.safety.get_lateral_allowed())
+
+  def test_needs_flag_and_camera_harness(self):
+    self._init_mode(ALTERNATIVE_EXPERIENCE.DEFAULT)
+    self._hold(1.0)
+    self.assertFalse(self.safety.get_lateral_allowed())
+    self._init_mode(ALTERNATIVE_EXPERIENCE.ALWAYS_ON_LATERAL, param=0)  # ASCM
+    self._hold(1.0)
+    self.assertFalse(self.safety.get_lateral_allowed())
+
+
+class TestGmCameraAlwaysOnLateral(GmAlwaysOnLateralBase, TestGmCameraSafety):
+  pass
+
+
+class TestGmSdgmLongAlwaysOnLateral(GmAlwaysOnLateralBase, TestGmSdgmCameraLongitudinalSafety):
   pass
 
 

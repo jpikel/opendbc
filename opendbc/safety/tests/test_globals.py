@@ -40,6 +40,15 @@ class TestGlobals(unittest.TestCase):
         writes[f.name] = n
     self.assertEqual(writes, {"safety.h": 2})
 
+  # personal: only enter_lateral() and exit_lateral() write lateral_allowed
+  def test_lateral_allowed_writes(self):
+    writes = {}
+    for f in (ROOT / "opendbc/safety").rglob("*.[ch]"):
+      n = len(re.findall(r"lateral_allowed\s*[|&^]?=(?!=)", f.read_text()))
+      if n and "tests" not in f.parts:
+        writes[f.name] = n
+    self.assertEqual(writes, {"safety.h": 2})
+
 
 if __name__ == "__main__":
   unittest.main()

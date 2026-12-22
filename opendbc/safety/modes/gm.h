@@ -18,6 +18,20 @@
 #define GM_BTN_SET 3U
 #define GM_BTN_CANCEL 6U
 
+// Personal: steering-only is allowed by holding the distance button while the cruise main switch is on. openpilot toggles
+// after 0.5s, this only has to allow it before then. Turning it off is up to openpilot, the heartbeat then revokes it here
+static void gm_lateral_button_check(bool pressed) {
+  const uint32_t GM_LATERAL_BUTTON_HOLD = 300000U;  // us
+
+  if (pressed && !safety.lateral_button_prev) {
+    safety.ts_lateral_button = safety_ts;
+  }
+  if (pressed && safety.acc_main_on && (safety_get_ts_elapsed(safety_ts, safety.ts_lateral_button) >= GM_LATERAL_BUTTON_HOLD)) {
+    enter_lateral();
+  }
+  safety.lateral_button_prev = pressed;
+}
+
 static void gm_rx_hook(const CANPacket_t *msg) {
   const uint32_t GM_STANDSTILL_THRSLD = 10U;  // 0.311kph
 
@@ -53,6 +67,10 @@ static void gm_rx_hook(const CANPacket_t *msg) {
     safety.cruise_button_prev = button;
   }
 
+  if (msg_matches(msg, 0x1E1U, 0U) && safety_setup.gm_always_on_lateral) {
+    gm_lateral_button_check(GET_BIT(msg, 22U));
+  }
+
   // Reference for brake pressed signals:
   // https://github.com/commaai/openpilot/blob/master/selfdrive/car/gm/carstate.py
   if (msg_matches(msg, 0xBEU, 0U) && (safety_setup.gm_hw == GM_ASCM)) {
@@ -61,6 +79,14 @@ static void gm_rx_hook(const CANPacket_t *msg) {
 
   if (msg_matches(msg, 0xC9U, 0U) && (safety_setup.gm_hw == GM_CAM)) {
     safety.brake_pressed = GET_BIT(msg, 40U);
+
+    // the cruise main switch always ends steering-only
+    if (safety_setup.gm_always_on_lateral) {
+      safety.acc_main_on = GET_BIT(msg, 29U);
+      if (!safety.acc_main_on) {
+        exit_lateral();
+      }
+    }
   }
 
   if (msg_matches(msg, 0x1C4U, 0U)) {
@@ -225,6 +251,10 @@ static safety_config gm_init(uint16_t param) {
   }
 
   safety_setup.gm_pcm_cruise = (safety_setup.gm_hw == GM_CAM);
+
+  const uint32_t ALT_EXP_ALWAYS_ON_LATERAL = 32U;
+  const bool always_on_lateral = GET_FLAG((uint32_t)safety_setup.alternative_experience, ALT_EXP_ALWAYS_ON_LATERAL);
+  safety_setup.gm_always_on_lateral = (safety_setup.gm_hw == GM_CAM) && always_on_lateral;
 
   safety_config ret;
   if (safety_setup.gm_hw == GM_CAM) {

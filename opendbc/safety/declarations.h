@@ -278,6 +278,7 @@ typedef struct {
 typedef struct {
   // This can be set by the safety hooks
   bool controls_allowed;
+  bool lateral_allowed;  // personal: steering-only permission (ALT_EXP_ALWAYS_ON_LATERAL), never allows gas or brake
   bool relay_malfunction;
   bool gas_pressed;
   bool gas_pressed_prev;
@@ -293,6 +294,8 @@ typedef struct {
   bool vehicle_moving;
   bool acc_main_on; // referred to as "ACC off" in ISO 15622:2018
   uint8_t cruise_button_prev;
+  bool lateral_button_prev;      // button that is held to allow steering-only
+  uint32_t ts_lateral_button;    // start of the current press
   bool safety_rx_checks_invalid;
 
   // for safety modes with torque steering control
@@ -355,6 +358,7 @@ typedef struct {
   GmHardware gm_hw;
   const LongitudinalLimits *gm_long_limits;
   bool gm_pcm_cruise;
+  bool gm_always_on_lateral;
 
   bool honda_alt_brake_msg;
   bool honda_bosch_long;

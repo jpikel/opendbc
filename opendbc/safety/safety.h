@@ -182,6 +182,7 @@ static bool rx_msg_safety_check(const CANPacket_t *msg,
   bool valid = is_msg_valid(index);
   if (!valid) {
     exit_controls();
+    exit_lateral();
   }
   return valid;
 }
@@ -284,6 +285,7 @@ static void tick_copy(void) {
     if (status->lagging || !is_msg_valid(i)) {
       rx_checks_invalid = true;
       exit_controls();
+      exit_lateral();
     }
   }
 
@@ -292,10 +294,11 @@ static void tick_copy(void) {
 
 static void heartbeat_check_copy(void) {
   // exit controls allowed if unused by openpilot for a few seconds
-  if (safety.controls_allowed && !safety.heartbeat_engaged) {
+  if ((safety.controls_allowed || safety.lateral_allowed) && !safety.heartbeat_engaged) {
     safety.heartbeat_engaged_mismatches += 1U;
     if (safety.heartbeat_engaged_mismatches >= 3U) {
       exit_controls();
+      exit_lateral();
     }
   } else {
     safety.heartbeat_engaged_mismatches = 0U;
@@ -516,6 +519,16 @@ static void enter_controls(void) {
 
 static void exit_controls(void) {
   safety.controls_allowed = false;
+}
+
+// personal: the only writers of lateral_allowed, steering without gas or brake
+static void enter_lateral(void) {
+  safety.lateral_allowed = true;
+  safety.heartbeat_engaged_mismatches = 0U;
+}
+
+static void exit_lateral(void) {
+  safety.lateral_allowed = false;
 }
 
 static void pcm_cruise_check(bool cruise_engaged) {
