@@ -319,6 +319,10 @@ CAMERA_ACC_CAR = {CAR.CHEVROLET_BOLT_EUV, CAR.CHEVROLET_SILVERADO, CAR.CHEVROLET
 # Alt ASCMActiveCruiseControlStatus
 ALT_ACCS = {CAR.GMC_YUKON}
 
+# Personal: true speed / wheel speed. The XT6's wheel speeds read 1.4-1.7% below GPS (drives 7e, 83, 85-88), so cruise set to
+# 80 mph drove 81 on the dash. Only used for the displayed speed and the cruise target, vEgo (and so steering) is unchanged.
+SPEEDOMETER_FACTOR = {CAR.CADILLAC_XT6: 1.0165}
+
 # We're integrated at the Safety Data Gateway Module on these cars
 SDGM_CAR = {CAR.CADILLAC_XT4, CAR.CADILLAC_XT6, CAR.CHEVROLET_VOLT_2019, CAR.CHEVROLET_TRAVERSE}
 
