@@ -2,8 +2,10 @@
 import unittest
 from collections.abc import Callable
 
-from opendbc.car.gm.values import GMSafetyFlags
-from opendbc.car.structs import CarParams
+from opendbc.car import gen_empty_fingerprint
+from opendbc.car.car_helpers import interfaces
+from opendbc.car.gm.values import CAR, GMSafetyFlags
+from opendbc.car.structs import CarControl, CarParams
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import CANPackerSafety
@@ -381,7 +383,25 @@ class TestGmCameraAlwaysOnLateral(GmAlwaysOnLateralBase, TestGmCameraSafety):
 
 
 class TestGmSdgmLongAlwaysOnLateral(GmAlwaysOnLateralBase, TestGmSdgmCameraLongitudinalSafety):
-  pass
+  def test_car_controller_not_blocked(self):
+    # openpilot treats panda blocking messages during steering-only as a controls mismatch, so nothing may be blocked
+    CarInterface = interfaces[CAR.CADILLAC_XT6]
+    CP = CarInterface.get_params(CAR.CADILLAC_XT6, gen_empty_fingerprint(), [], alpha_long=True, is_release=False, docs=False)
+    self.assertEqual(CP.safetyConfigs[0].safetyParam, self.SAFETY_PARAM)
+    self.assertFalse(CP.radarUnavailable)
+    CI = CarInterface(CP)
+    CC = CarControl(enabled=False, latActive=True).as_reader()
+
+    self._hold(0.5)
+    sent = set()
+    for frame in range(200):
+      now = self.now + frame * 10000
+      self.safety.set_timer(now)
+      CI.update([])
+      for addr, dat, bus in CI.apply(CC, now * 1000)[1]:
+        sent.add((addr, bus))
+        self.assertTrue(self._tx(libsafety_py.make_CANPacket(addr, bus, dat)), (hex(addr), bus))
+    self.assertTrue({(0x180, 0), (0x2CB, 0), (0x315, 2)} <= sent)
 
 
 class TestGmIgnition(common.CanIgnitionSafetyTest):

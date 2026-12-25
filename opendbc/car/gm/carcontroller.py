@@ -127,8 +127,9 @@ class CarController(CarControllerBase):
                                                             hud_v_cruise * CV.MS_TO_KPH, hud_control, send_fcw))
 
       # Radar needs to know current speed and yaw rate (50hz),
-      # and that ADAS is alive (10hz)
-      if not self.CP.radarUnavailable:
+      # and that ADAS is alive (10hz). Only when replacing the ASCM: behind the camera harness the stock ADAS module keeps
+      # sending these, and panda blocks ours
+      if not self.CP.radarUnavailable and self.CP.networkLocation == NetworkLocation.gateway:
         tt = self.frame * DT_CTRL
         time_and_headlights_step = 10
         if self.frame % time_and_headlights_step == 0:
