@@ -19,6 +19,15 @@ NON_LINEAR_TORQUE_PARAMS = {
   CAR.CHEVROLET_SILVERADO: [3.29974374, 1.0, 0.25571356, 0.0465122]
 }
 
+# Personal: same curve as NON_LINEAR_TORQUE_PARAMS, but only used at low speed and faded out into the linear tune.
+# Measured on the XT6 (drives 83, 85-88, 15-55 mph): holding a curve takes ~1.1 torque per m/s^2 near center but only
+# ~0.3 per extra m/s^2 above half torque. The linear tune asks for 2-3x too much torque there, and with the torque rate
+# limit that became a 1.3 Hz steering wobble in 25-45 mph curves. Highway steering was good, so it keeps the linear tune.
+LOW_SPEED_NON_LINEAR_TORQUE_PARAMS = {
+  CAR.CADILLAC_XT6: [6.0, 0.54, 0.30, 0.0],
+}
+LOW_SPEED_TORQUE_FADE = ([45 * CV.MPH_TO_MS, 55 * CV.MPH_TO_MS], [1.0, 0.0])  # weight of the low speed curve
+
 
 class CarInterface(CarInterfaceBase):
   CarState = CarState
@@ -45,13 +54,13 @@ class CarInterface(CarInterfaceBase):
     else:
       return CarInterfaceBase.get_steer_feedforward_default
 
-  def get_lataccel_torque_siglin(self) -> tuple[list[float], np.ndarray]:
+  def get_lataccel_torque_siglin(self, params_by_car: dict = NON_LINEAR_TORQUE_PARAMS) -> tuple[list[float], np.ndarray]:
 
     def torque_from_lateral_accel_siglin_func(lateral_acceleration: float) -> float:
       # The "lat_accel vs torque" relationship is assumed to be the sum of "sigmoid + linear" curves
       # An important thing to consider is that the slope at 0 should be > 0 (ideally >1)
       # This has big effect on the stability about 0 (noise when going straight)
-      non_linear_torque_params = NON_LINEAR_TORQUE_PARAMS.get(self.CP.carFingerprint)
+      non_linear_torque_params = params_by_car.get(self.CP.carFingerprint)
       assert non_linear_torque_params, "The params are not defined"
       a, b, c, d = non_linear_torque_params
       sig_input = a * lateral_acceleration
@@ -83,6 +92,13 @@ class CarInterface(CarInterfaceBase):
       return lateral_accel_from_torque_siglin
     else:
       return self.lateral_accel_from_torque_linear
+
+  def low_speed_torque_curve(self) -> tuple[np.ndarray, np.ndarray, tuple[list[float], list[float]]] | None:
+    """(lateral accels, torques, (speeds, weights)) of the low speed torque curve, None if the car doesn't have one"""
+    if self.CP.carFingerprint not in LOW_SPEED_NON_LINEAR_TORQUE_PARAMS:
+      return None
+    torque_values, lataccel_values = self.get_lataccel_torque_siglin(LOW_SPEED_NON_LINEAR_TORQUE_PARAMS)
+    return lataccel_values, np.array(torque_values), LOW_SPEED_TORQUE_FADE
 
   @staticmethod
   def _get_params(ret: structs.CarParams, candidate, fingerprint, car_fw, alpha_long, is_release, docs) -> structs.CarParams:
